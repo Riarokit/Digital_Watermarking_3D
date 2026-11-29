@@ -59,7 +59,7 @@ DOWNSAMPLING_MODE = "voxel"
 
 # 提案手法
 GRAPH_MODE = "knn"
-KNN_K = 24
+KNN_K = 12
 GRAPH_RADIUS = 0.03
 # auto / index / coordinate / hk (HK+exact) / auction (HK+auction) / bidir
 PROPOSED_CORRESPONDENCE_MODE = "bidir"

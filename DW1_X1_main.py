@@ -40,7 +40,7 @@ if __name__ == "__main__":
     n = 16
     cluster_point = 2000
     graph_mode = 'knn'
-    k = 24
+    k = 12
     radius = 0.03
     flatness_weighting = 0
     # === 対応付け設定 ===
@@ -63,7 +63,6 @@ if __name__ == "__main__":
     downsampling_mode = "voxel"
 
     # Bunny全周波用
-    # === メッシュ別埋込プリセット ===
     # beta = 1.62e-3; min_spectre = 0.0; max_spectre = 1.0; input_file = "C:/bun_zipper.ply"
     # Bunny低周波用
     # beta = 3.596e-3; min_spectre = 0.0; max_spectre = 0.2; input_file = "C:/bun_zipper.ply"
