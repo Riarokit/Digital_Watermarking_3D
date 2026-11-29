@@ -5,7 +5,7 @@ FCMのmoderateクラスタに属する全キャリアをビットごとのグル
 行い、キャリアインデックスは埋め込み時のキーから再利用する。
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 
 import numpy as np
@@ -32,6 +32,8 @@ class ElZeinWatermarkKey:
     carrier_clusters: tuple
     original_vertex_count: int
     topology_signature: str
+    # Lazily computed once per embedding key; reused across attack trials.
+    correspondence_cache: dict = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def carrier_indices(self):
@@ -306,9 +308,10 @@ def extract_watermark_elzein_mesh(
 ):
     """対応付けたキャリアの座標差をグループ内多数決して抽出する。
 
-    ``hk`` / ``auction`` / ``bidir`` は、保存済みの各 El Zein キャリア
-    クラスタ内で独立に1対1対応を求める。頂点数が変化した場合、または割当が
-    成立しない場合は、coordinateの多対1対応へフォールバックする。
+    ``hk`` / ``auction`` / ``bidir`` include all original vertices in
+    spatially clustered one-to-one matching. Uniqueness is within each
+    correspondence cluster, not global. When vertex counts differ or the
+    assignment fails, use coordinate-based many-to-one matching.
     """
     if correspondence_mode not in CORRESPONDENCE_MODES:
         raise ValueError(f"correspondence_mode must be one of {CORRESPONDENCE_MODES}.")
@@ -324,26 +327,30 @@ def extract_watermark_elzein_mesh(
             "original_vertices does not match the mesh used for embedding."
         )
     if correspondence_mode in ONE_TO_ONE_MODES and len(marked_vertices) == len(original_vertices):
-        carrier_indices = np.concatenate(carrier_clusters)
-        carrier_labels = np.concatenate([
-            np.full(len(cluster), cluster_id, dtype=np.int64)
-            for cluster_id, cluster in enumerate(carrier_clusters)
-        ])
+        # Cache against the actual original geometry, not just its point count.
+        # An embedding key is reused across many attack trials in DW2_exp.
+        geometry_hash = hashlib.blake2b(
+            np.ascontiguousarray(original_vertices).view(np.uint8), digest_size=16
+        ).digest()
+        if key_info.correspondence_cache.get("geometry_hash") != geometry_hash:
+            cluster_count = max(1, len(original_vertices) // 2000)
+            labels = KMeans(
+                n_clusters=cluster_count, random_state=key_info.seed, n_init=10
+            ).fit_predict(original_vertices)
+            key_info.correspondence_cache.clear()
+            key_info.correspondence_cache.update(geometry_hash=geometry_hash, labels=labels)
+        correspondence_labels = key_info.correspondence_cache["labels"]
         try:
-            matched_carriers, valid_carriers, _, _ = match_point_cloud_one_to_one(
+            aligned_marked_vertices, matched_vertex_mask, _, _ = match_point_cloud_one_to_one(
                 marked_vertices,
-                original_vertices[carrier_indices],
-                carrier_labels,
+                original_vertices,
+                correspondence_labels,
                 distance_factor=coordinate_distance_factor,
                 candidate_counts=one_to_one_candidates,
                 workers=one_to_one_workers,
                 verbose=verbose,
                 mode=correspondence_mode,
             )
-            aligned_marked_vertices = np.full_like(original_vertices, np.nan)
-            matched_vertex_mask = np.zeros(len(original_vertices), dtype=bool)
-            aligned_marked_vertices[carrier_indices] = matched_carriers
-            matched_vertex_mask[carrier_indices] = valid_carriers
         except (RuntimeError, ValueError) as exc:
             if verbose:
                 print(
