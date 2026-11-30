@@ -52,6 +52,7 @@ if __name__ == "__main__":
     one_to_one_workers = 0
     # === 可視化設定 ===
     show = True
+    QUALITATIVE_VIEW_AZIMUTH = 0
     # === 攻撃設定 ===
     attack_type = "smoothing"
     attack_parameter = 50
@@ -185,7 +186,11 @@ if __name__ == "__main__":
     if show:
         DW2F.visualize_embedded_points(xyz, xyz_embedded)
         DW2F.visualize_triangle_mesh(xyz_after, triangles_after)
-        o3d.visualization.draw_geometries([pcd_after])
+        angle = np.deg2rad(QUALITATIVE_VIEW_AZIMUTH)
+        o3d.visualization.draw_geometries(
+            [pcd_after], front=[np.sin(angle), 0.0, np.cos(angle)],
+            up=[0.0, 1.0, 0.0], lookat=pcd_before.get_center(), zoom=0.7,
+        )
 
     # 8. ロバスト性評価
     print(f"埋込ビット：{len(watermark_bits)}")

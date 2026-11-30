@@ -44,7 +44,7 @@ if __name__ == "__main__":
 
     # === 可視化設定 ===
     show = True
-
+    QUALITATIVE_VIEW_AZIMUTH = 0
     # === メッシュ別埋込プリセット ===
     # a = 2.53e-3  # Bunny用
     a = 4.6e-3  # Dragon用
@@ -139,7 +139,11 @@ if __name__ == "__main__":
     if show:
         DW2F.visualize_embedded_points(xyz, xyz_embedded)
         DW2F.visualize_triangle_mesh(xyz_after, triangles_after)
-        o3d.visualization.draw_geometries([pcd_after])
+        angle = np.deg2rad(QUALITATIVE_VIEW_AZIMUTH)
+        o3d.visualization.draw_geometries(
+            [pcd_after], front=[np.sin(angle), 0.0, np.cos(angle)],
+            up=[0.0, 1.0, 0.0], lookat=pcd_before.get_center(), zoom=0.7,
+        )
         
 
     # 7. ロバスト性評価

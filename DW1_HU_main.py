@@ -35,6 +35,7 @@ if __name__ == "__main__":
     hu_coordinate_distance_factor = 8.0
     # === 可視化設定 ===
     show = True
+    QUALITATIVE_VIEW_AZIMUTH = 180
     # === 攻撃設定 ===
     attack_type = "none"
     attack_parameter = 1.0
@@ -46,16 +47,16 @@ if __name__ == "__main__":
     downsampling_mode = "voxel"
 
     # === Hu 固有の埋込設定 ===
-    fide_p = 53.5
+    fide_p = 52.7
     # Positive integer: fixed repetitions per bit. "auto": use the maximum
     # number of complete copies permitted by the scarcer signed-extrema set.
     T_rep = "auto"
     
     # ======================
     # 1. データ取得
-    input_file = "C:/bun_zipper.ply"
+    # input_file = "C:/bun_zipper.ply"
     # input_file = "C:/dragon.ply"
-    # input_file = "C:/Armadillo.ply"
+    input_file = "C:/Armadillo.ply"
     mesh_before = o3d.io.read_triangle_mesh(input_file)
     if len(mesh_before.vertices) == 0 or len(mesh_before.triangles) == 0:
         raise ValueError("Hu 法は三角形メッシュ M={V,F} を必要とします。面を含む PLY/OBJ を指定してください。")
@@ -141,7 +142,11 @@ if __name__ == "__main__":
     if show:
         DW2F.visualize_embedded_points(xyz, xyz_embedded)
         DW2F.visualize_triangle_mesh(xyz_after, triangles_after)
-        o3d.visualization.draw_geometries([pcd_after])
+        angle = np.deg2rad(QUALITATIVE_VIEW_AZIMUTH)
+        o3d.visualization.draw_geometries(
+            [pcd_after], front=[np.sin(angle), 0.0, np.cos(angle)],
+            up=[0.0, 1.0, 0.0], lookat=pcd_before.get_center(), zoom=0.7,
+        )
 
     # 7. ロバスト性評価
     print(f"埋込ビット長：{len(watermark_bits)}")
