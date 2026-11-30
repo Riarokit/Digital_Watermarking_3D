@@ -52,9 +52,9 @@ if __name__ == "__main__":
     one_to_one_workers = 0
     # === 可視化設定 ===
     show = True
-    QUALITATIVE_VIEW_AZIMUTH = 0
+    QUALITATIVE_VIEW_AZIMUTH = 180
     # === 攻撃設定 ===
-    attack_type = "smoothing"
+    attack_type = "none"
     attack_parameter = 50
     attack_seed = 42
     noise_mode = "gaussian"
@@ -70,17 +70,17 @@ if __name__ == "__main__":
     # Bunny高周波用
     # beta = 3.59e-3; min_spectre = 0.8; max_spectre = 1.0; input_file = "C:/bun_zipper.ply"
     # Dragon全周波用
-    # beta = 1.32e-3; min_spectre = 0.0; max_spectre = 1.0; input_file = "C:/dragon.ply"
+    # beta = 1.3e-3; min_spectre = 0.0; max_spectre = 1.0; input_file = "C:/dragon.ply"
     # Dragon低周波用
     # beta = 2.9e-3; min_spectre = 0.0; max_spectre = 0.2; input_file = "C:/dragon.ply"
     # Dragon高周波用
     # beta = 2.9e-3; min_spectre = 0.8; max_spectre = 1.0; input_file = "C:/dragon.ply"
     # Armadillo全周波用
-    # beta = 1.68e-3; min_spectre = 0.0; max_spectre = 1.0; input_file = "C:/Armadillo.ply"
+    # beta = 1.5e-3; min_spectre = 0.0; max_spectre = 1.0; input_file = "C:/Armadillo.ply"
     # Armadillo低周波用
-    beta = 3.2e-3; min_spectre = 0.0; max_spectre = 0.2; input_file = "C:/Armadillo.ply"
+    # beta = 3.24e-3; min_spectre = 0.0; max_spectre = 0.2; input_file = "C:/Armadillo.ply"
     # Armadillo高周波用
-    # beta = 4.16e-3; min_spectre = 0.8; max_spectre = 1.0; input_file = "C:/Armadillo.ply"
+    beta = 3.24e-3; min_spectre = 0.8; max_spectre = 1.0; input_file = "C:/Armadillo.ply"
 
     # 1. データ取得
     mesh_before = o3d.io.read_triangle_mesh(input_file)
