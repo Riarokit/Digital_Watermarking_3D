@@ -33,13 +33,13 @@ if __name__ == "__main__":
     one_to_one_candidates = DW1X1.ONE_TO_ONE_CANDIDATES
     one_to_one_workers = 0
     # === 攻撃設定 ===
-    attack_type = "downsampling"
-    attack_parameter = 1.2
+    attack_type = "none"
+    attack_parameter = 0.3
     attack_seed = 42
     noise_mode = "gaussian"
     smoothing_lambda = 0.1
     cropping_mode = "axis"
-    cropping_axis = 0
+    cropping_axis = 2
     downsampling_mode = "voxel"
 
     # === 可視化設定 ===
@@ -47,13 +47,13 @@ if __name__ == "__main__":
 
     # === メッシュ別埋込プリセット ===
     # a = 2.53e-3  # Bunny用
-    a = 4.49e-3  # Dragon用
+    a = 4.6e-3  # Dragon用
     # a = 3.21e-3  # Armadillo用
 
     # 1. データ取得
-    input_file = "C:/bun_zipper.ply"
+    # input_file = "C:/bun_zipper.ply"
     # input_file = "C:/dragon.ply"
-    # input_file = "C:/Armadillo.ply"
+    input_file = "C:/Armadillo.ply"
     mesh_before = o3d.io.read_triangle_mesh(input_file)
     if len(mesh_before.vertices) == 0 or len(mesh_before.triangles) == 0:
         raise ValueError("El Zein法には三角形メッシュ M={V,F} が必要です。面を含むPLY/OFF/OBJを指定してください。")

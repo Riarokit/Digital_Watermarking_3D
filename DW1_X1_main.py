@@ -59,7 +59,7 @@ if __name__ == "__main__":
     noise_mode = "gaussian"
     smoothing_lambda = 0.1
     cropping_mode = "axis"
-    cropping_axis = 0
+    cropping_axis = 2
     downsampling_mode = "voxel"
 
     # Bunny全周波用
