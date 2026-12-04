@@ -27,7 +27,7 @@ if __name__ == '__main__':
     target_psnr = 60.0
     curvature_neighbors = 24
     # === 抽出・対応付け設定 ===
-    extraction_mode = 'correspondence_center'  # saved / correspondence_center / correspondence_delta
+    extraction_mode = 'correspondence_delta'  # saved / correspondence_center / correspondence_delta
     correspondence_mode = 'bidir'  # coordinate / auto / index / hk / auction / bidir
     coordinate_distance_factor = 8.0
     one_to_one_candidates = DW1X1.ONE_TO_ONE_CANDIDATES

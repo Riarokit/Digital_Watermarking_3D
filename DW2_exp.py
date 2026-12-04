@@ -1,4 +1,4 @@
-"""El Zein・Hu・Verma・提案手法の比較実験スクリプト。"""
+"""El Zein・Hu・Liu・Verma・提案手法の比較実験スクリプト。"""
 
 import contextlib
 import io
@@ -14,6 +14,7 @@ import open3d as o3d
 
 import DW1_ELZ_func as DW1ELZ
 import DW1_HU_func as DW1HU
+import DW1_LIU_func as DW1LIU
 import DW1_VER_func as DW1VER
 import DW1_X1_func as DW1X1
 import DW2_func as DW2F
@@ -24,19 +25,20 @@ TARGET_PSNR = 60.0
 INPUT_FILE = "C:/bun_zipper.ply"
 # INPUT_FILE = "C:/dragon.ply"
 # INPUT_FILE = "C:/Armadillo.ply"
-IMAGE_PATH = "bmp/original/watermark16.bmp"
-WATERMARK_SIZE = 16
+IMAGE_PATH = "bmp/original/watermark8.bmp"
+WATERMARK_SIZE = 8
 NUM_EMBEDDING_TRIALS = 5
 NUM_ATTACK_TRIALS = 5
 EMBEDDING_SEED_BASE = 42
 ATTACK_SEED_BASE = 42
 VERBOSE_TRIAL_LOGS = False
 
-# 使用可能: "ElZein", "Hu", "Verma", "Proposed"
+# 使用可能: "ElZein", "Hu", "Liu", "Verma", "Proposed"
 # 例: COMPARED_METHODS = ["ElZein", "Proposed"]
 COMPARED_METHODS = [
     "ElZein",
     "Hu",
+    "Liu",
     # "Verma",
     "Proposed",
 ]
@@ -70,7 +72,7 @@ PROPOSED_ONE_TO_ONE_CANDIDATES = DW1X1.ONE_TO_ONE_CANDIDATES
 PROPOSED_ONE_TO_ONE_WORKERS = 0
 FLATNESS_WEIGHTING = 0
 K_NEIGHBORS = 20
-CLUSTER_POINTS_PROPOSED = [2000]
+CLUSTER_POINTS_PROPOSED = [500]
 BANDS = [
     ("All", 0.0, 1.0, 1.6e-3),
     ("Low", 0.0, 0.2, 3.6e-3),
@@ -95,7 +97,15 @@ ELZEIN_COORDINATE_DISTANCE_FACTOR = 8.0
 ELZEIN_MAX_INDEX_INCONSISTENCY_RATIO = 0.01
 ELZEIN_ONE_TO_ONE_CANDIDATES = DW1X1.ONE_TO_ONE_CANDIDATES
 ELZEIN_ONE_TO_ONE_WORKERS = 0
-ELZEIN_CLUSTER_POINTS = 400
+ELZEIN_CLUSTER_POINTS = 100
+
+# Liu手法（DW1_LIU_main.py と同じ抽出・対応付け設定）
+LIU_CURVATURE_NEIGHBORS = 24
+LIU_EXTRACTION_MODE = "correspondence_delta"  # saved / correspondence_center / correspondence_delta
+LIU_CORRESPONDENCE_MODE = "bidir"  # auto / index / coordinate / hk / auction / bidir
+LIU_COORDINATE_DISTANCE_FACTOR = 8.0
+LIU_ONE_TO_ONE_CANDIDATES = DW1X1.ONE_TO_ONE_CANDIDATES
+LIU_ONE_TO_ONE_WORKERS = 0
 
 def point_cloud(vertices):
     pcd = o3d.geometry.PointCloud()
@@ -306,7 +316,7 @@ def prepare_methods(
     """各方式を一度埋め込み、方式名・頂点・抽出関数をまとめる。"""
     methods = {}
     newly_prepared = []
-    available = {"ElZein", "Hu", "Verma", "Proposed"}
+    available = {"ElZein", "Hu", "Liu", "Verma", "Proposed"}
     selected_methods = set(COMPARED_METHODS)
     unknown = selected_methods - available
     if unknown:
@@ -406,6 +416,50 @@ def prepare_methods(
             }
             deterministic_cache["Hu"] = methods["Hu"]
             newly_prepared.append("Hu")
+
+    if "Liu" in selected_methods:
+        if "Liu" in deterministic_cache:
+            methods["Liu"] = deterministic_cache["Liu"]
+        else:
+            print("\n[Liu] ring distribution embedding...")
+            peak = float(np.linalg.norm(np.ptp(vertices, axis=0)))
+            target_psnr = 10.0 * np.log10(peak**2 / target_mse)
+            try:
+                liu_marked, liu_key = DW1LIU.embed_watermark_liu(
+                    vertices, bits, target_psnr=target_psnr,
+                    neighbors=LIU_CURVATURE_NEIGHBORS,
+                )
+            except ValueError as error:
+                raise ValueError(
+                    f"Liu: {len(bits)} bit / PSNR {target_psnr:.2f} dB の埋込みに失敗しました。"
+                    " リング内の移動で目標PSNRに到達できない場合は、"
+                    "透かしサイズまたは全手法共通のTARGET_PSNRを見直してください。"
+                    f" 詳細: {error}"
+                ) from error
+            print(
+                f"[Liu] extraction={LIU_EXTRACTION_MODE}, "
+                f"correspondence={LIU_CORRESPONDENCE_MODE}, "
+                f"empty carrier rings={np.count_nonzero(liu_key.carrier_counts == 0)}/{len(bits)}, "
+                f"PSNR={liu_key.psnr:.2f} dB"
+            )
+            methods["Liu"] = {
+                "vertices": liu_marked,
+                "triangles": triangles,
+                "extraction_mode": LIU_EXTRACTION_MODE,
+                "extract": lambda attacked, _attacked_triangles: (
+                    DW1LIU.extract_watermark_liu(
+                        attacked, liu_key, verbose=VERBOSE_TRIAL_LOGS,
+                        extraction_mode=LIU_EXTRACTION_MODE,
+                        original_points=vertices,
+                        correspondence_mode=LIU_CORRESPONDENCE_MODE,
+                        coordinate_distance_factor=LIU_COORDINATE_DISTANCE_FACTOR,
+                        one_to_one_candidates=LIU_ONE_TO_ONE_CANDIDATES,
+                        one_to_one_workers=LIU_ONE_TO_ONE_WORKERS,
+                    )
+                ),
+            }
+            deterministic_cache["Liu"] = methods["Liu"]
+            newly_prepared.append("Liu")
 
     if "Verma" in selected_methods:
         if "Verma" in deterministic_cache:
@@ -695,6 +749,8 @@ def result_method_label(name, method_variants):
         return f"{name} ({method_variants[name][0]['psnr']:.2f} dB)"
     if name == "Hu":
         return f"Hu (T={method_variants[name][0]['circular_count']})"
+    if name == "Liu":
+        return f"Liu ({method_variants[name][0]['extraction_mode']})"
     return name
 
 
@@ -843,6 +899,8 @@ def main():
                 summary = {"psnr": methods[name]["psnr"]}
                 if name == "Hu":
                     summary["circular_count"] = methods[name]["circular_count"]
+                if name == "Liu":
+                    summary["extraction_mode"] = methods[name]["extraction_mode"]
                 method_summaries.setdefault(name, []).append(summary)
 
             for experiment_index, (experiment_type, parameters) in enumerate(
