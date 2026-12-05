@@ -16,8 +16,8 @@ if __name__ == '__main__':
         downsampling（voxelサイズ%）、reordering（並べ替え率）。
     曲率の推定は点群近傍の二次曲面を用いる論文未指定部分の補完。
     extraction_mode: saved / correspondence_center / correspondence_delta。
-    correspondence_center は対応する非キャリアで中心を再構築しリング平均を比較。
-    correspondence_delta は元リングの対応キャリアの平均半径差を判定。
+    correspondence_center は元点群の中心で対応キャリアの平均半径差を判定。
+    correspondence_delta は対応する非キャリアで中心を再構築して半径差を判定。
     correspondence_mode: coordinate / auto / index / hk / auction / bidir。
     攻撃後の座標系が変わった場合の位置合わせは実装していない。
     """
@@ -27,7 +27,7 @@ if __name__ == '__main__':
     target_psnr = 60.0
     curvature_neighbors = 24
     # === 抽出・対応付け設定 ===
-    extraction_mode = 'correspondence_delta'  # saved / correspondence_center / correspondence_delta
+    extraction_mode = 'correspondence_center'  # saved / correspondence_center / correspondence_delta
     correspondence_mode = 'bidir'  # coordinate / auto / index / hk / auction / bidir
     coordinate_distance_factor = 8.0
     one_to_one_candidates = DW1X1.ONE_TO_ONE_CANDIDATES

@@ -36,26 +36,26 @@ VERBOSE_TRIAL_LOGS = False
 # 使用可能: "ElZein", "Hu", "Liu", "Verma", "Proposed"
 # 例: COMPARED_METHODS = ["ElZein", "Proposed"]
 COMPARED_METHODS = [
-    "ElZein",
+    # "ElZein",
     # "Hu",
     "Liu",
     # "Verma",
-    "Proposed",
+    # "Proposed",
 ]
 
 EXPERIMENTS = [
-    # ("noise", [1.0]),
+    ("noise", [0.6, 0.8, 1.0]),
     ("smoothing", [10, 30, 50]),
-    # ("cropping", [0.3]),
+    ("cropping", [0.7, 0.5, 0.3]),
     # ("reordering", [0.1, 0.5, 1.0]),
-    ("downsampling", [0.8]),
+    ("downsampling", [0.8, 1.0, 1.2]),
     # ("visual_quality", [None]),
 ]
 
 # 攻撃パラメータ
 NOISE_MODE = "gaussian"
 SMOOTHING_MODE = "mesh"
-SMOOTHING_LAMBDA = 0.5
+SMOOTHING_LAMBDA = 0.2
 CROPPING_MODE = "axis"
 CROPPING_AXIS = 2
 DOWNSAMPLING_MODE = "voxel"
@@ -103,7 +103,7 @@ ELZEIN_CLUSTER_POINTS = 100
 
 # Liu手法
 LIU_CURVATURE_NEIGHBORS = 24
-LIU_EXTRACTION_MODE = "correspondence_delta"  # saved / correspondence_center / correspondence_delta
+LIU_EXTRACTION_MODE = "correspondence_center"  # saved / correspondence_center / correspondence_delta
 LIU_CORRESPONDENCE_MODE = "bidir"  # auto / index / coordinate / hk / auction / bidir
 LIU_COORDINATE_DISTANCE_FACTOR = 8.0
 LIU_ONE_TO_ONE_CANDIDATES = DW1X1.ONE_TO_ONE_CANDIDATES

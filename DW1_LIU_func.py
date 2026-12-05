@@ -3,7 +3,8 @@
 論文の未指定部分: 点群の符号付き曲率は近傍二次曲面で推定し、法線は
 近傍伝播後に重心から外向きに揃える。開曲面や複数成分では向きが不定。
 式(7)の指数範囲と式(9)の不等号は本文と矛盾するため本文を採用する。
-抽出方式は保存中心、対応付けによる中心再構築、対応点の半径差を選択できる。
+抽出方式は保存中心のリング平均、元の中心を使う対応点の半径差、
+攻撃後の非キャリアから再推定した中心を使う対応点の半径差を選択できる。
 対応付けは座標系が概ね一致することを前提とし、大きな剛体変換の位置合わせは行わない。
 """
 from dataclasses import dataclass, field
@@ -133,9 +134,8 @@ def extract_watermark_liu(points, key, verbose=True, *, extraction_mode='saved',
     """3方式の抽出。対応付け方式は埋込み前点群とキャリア分類を使用。
 
     saved: 保存中心・境界でリング平均を比較。
-    correspondence_center: 対応する非キャリアから中心を再構築し、
-        攻撃後点群の半径範囲でリングを作り直して元の平均と比較。
-    correspondence_delta: 元リングに属する対応キャリアの半径差を平均。
+    correspondence_center: 元点群の中心を共通に使い、対応キャリアの半径差を平均。
+    correspondence_delta: 非キャリア対応点から攻撃後中心を求め、半径差を平均。
     対応付けは X1 の index / auto / coordinate / hk / auction / bidir を使用。
     1対1方式は元点群の空間クラスタ内で一意。座標の位置合わせは行わない。
     """
@@ -182,37 +182,28 @@ def extract_watermark_liu(points, key, verbose=True, *, extraction_mode='saved',
                                    else one_to_one_candidates),
             one_to_one_workers=one_to_one_workers, verbose=verbose,
         )
-        reference = ~feature & valid_match
-        if not np.any(reference):
-            raise ValueError('対応する非埋込み頂点がありません')
         original_center = original[~feature].mean(axis=0)
-        received_center = matched[reference].mean(axis=0)
-        if verbose:
-            print(f'[Liu] 対応した非埋込み頂点: {reference.sum()}/{(~feature).sum()}')
         if extraction_mode == 'correspondence_center':
-            # 原論文と同様、受信点群の半径範囲を等幅分割する。
-            _, ring, local, _ = _rings(points, received_center, n)
-            counts = np.bincount(ring, minlength=n)
-            means = np.divide(np.bincount(ring, weights=local, minlength=n), counts,
-                              out=np.full(n, np.nan), where=counts > 0)
-            _, original_ring, original_local, _ = _rings(original, original_center, n)
-            original_counts = np.bincount(original_ring, minlength=n)
-            reference_means = np.divide(
-                np.bincount(original_ring, weights=original_local, minlength=n),
-                original_counts, out=np.full(n, np.nan), where=original_counts > 0,
-            )
-            diff = means - reference_means
-            valid = (counts > 0) & (key.carrier_counts > 0) & np.isfinite(reference_means)
+            # 両点群が位置合わせ済みという前提で、元点群の中心を共有する。
+            received_center = original_center
+            if verbose:
+                print('[Liu] 半径の基準: 元点群の非埋込み頂点の重心')
         else:
-            # 元のリングに属するキャリアについて、対応点の半径差を集約する。
-            original_radii, original_ring, _, _ = _rings(original, original_center, n)
-            carrier_match = feature & valid_match
-            received_radii = np.linalg.norm(matched[carrier_match] - received_center, axis=1)
-            delta = received_radii - original_radii[carrier_match]
-            counts = np.bincount(original_ring[carrier_match], minlength=n)
-            sums = np.bincount(original_ring[carrier_match], weights=delta, minlength=n)
-            diff = np.divide(sums, counts, out=np.full(n, np.nan), where=counts > 0)
-            valid = counts > 0
+            reference = ~feature & valid_match
+            if not np.any(reference):
+                raise ValueError('対応する非埋込み頂点がありません')
+            received_center = matched[reference].mean(axis=0)
+            if verbose:
+                print(f'[Liu] 対応した非埋込み頂点: {reference.sum()}/{(~feature).sum()}')
+        # 元のリングに属するキャリアについて、対応点の半径差を集約する。
+        original_radii, original_ring, _, _ = _rings(original, original_center, n)
+        carrier_match = feature & valid_match
+        received_radii = np.linalg.norm(matched[carrier_match] - received_center, axis=1)
+        delta = received_radii - original_radii[carrier_match]
+        counts = np.bincount(original_ring[carrier_match], minlength=n)
+        sums = np.bincount(original_ring[carrier_match], weights=delta, minlength=n)
+        diff = np.divide(sums, counts, out=np.full(n, np.nan), where=counts > 0)
+        valid = counts > 0
         valid &= np.isfinite(diff) & (np.abs(diff) > 1e-14)
         result = np.full(n, -1, dtype=int)
         result[valid] = (diff[valid] > 0).astype(int)
