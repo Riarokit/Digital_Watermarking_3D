@@ -10,6 +10,7 @@ import hashlib
 
 import numpy as np
 import skfuzzy as fuzz
+from scipy.spatial import cKDTree
 from sklearn.cluster import KMeans
 
 from DW1_X1_func import (
@@ -53,6 +54,22 @@ def _validate_mesh(vertices, triangles):
     if triangles.min() < 0 or triangles.max() >= len(vertices):
         raise ValueError("triangles contain an invalid vertex index.")
     return vertices, triangles
+
+
+def reconstruct_elzein_point_mesh(vertices):
+    """点群から球転がしで面を再構築し、面番号を元点群の順序に戻す。"""
+    vertices = np.asarray(vertices, dtype=float)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) < 4 or not np.isfinite(vertices).all():
+        raise ValueError('vertices must contain at least four finite 3D points')
+    from DW1_HU_func import _reconstruct_mesh_from_points
+    reconstructed, faces = _reconstruct_mesh_from_points(vertices)
+    tree = cKDTree(vertices)
+    distances, indices = tree.query(reconstructed, k=1)
+    tolerance = max(float(np.linalg.norm(np.ptp(vertices, axis=0))), 1.0) * 1e-10
+    if np.any(distances > tolerance) or len(np.unique(indices)) != len(indices):
+        raise ValueError('再構築頂点を元点群に一意に対応付けられません。重複点等を確認してください。')
+    triangles = indices[np.asarray(faces, dtype=np.int64)]
+    return triangles
 
 
 def _validate_bits(watermark_bits):
@@ -220,7 +237,13 @@ def embed_watermark_elzein_mesh(
     carrier_clusters=None,
     target_cluster_size=400,
 ):
-    """Portion 2を全moderate頂点へ冗長に埋め込む。"""
+    """Portion 2を全moderate頂点へ冗長に埋め込む。
+
+    triangles=None の場合、入力点群から埋込み用メッシュを再構築する。
+    点配列の順序と点数は保持する。
+    """
+    if triangles is None:
+        triangles = reconstruct_elzein_point_mesh(vertices)
     vertices, triangles = _validate_mesh(vertices, triangles)
     bits = _validate_bits(watermark_bits)
     a = _validate_strength(a)
@@ -305,9 +328,11 @@ def extract_watermark_elzein_mesh(
     correspondence_mode="auto",
     one_to_one_candidates=ONE_TO_ONE_CANDIDATES,
     one_to_one_workers=0,
+    extraction_mode="mesh",
 ):
     """対応付けたキャリアの座標差をグループ内多数決して抽出する。
 
+    ``extraction_mode='point_cloud'`` は攻撃後の面情報を必要としない。
     ``hk`` / ``auction`` / ``bidir`` include all original vertices in
     spatially clustered one-to-one matching. Uniqueness is within each
     correspondence cluster, not global. When vertex counts differ or the
@@ -320,7 +345,14 @@ def extract_watermark_elzein_mesh(
         raise ValueError("original_vertices must have shape (N, 3).")
     if not np.isfinite(original_vertices).all():
         raise ValueError("original_vertices contains NaN or infinity.")
-    marked_vertices, triangles = _validate_mesh(marked_vertices, triangles)
+    if extraction_mode == "mesh":
+        marked_vertices, triangles = _validate_mesh(marked_vertices, triangles)
+    elif extraction_mode == "point_cloud":
+        marked_vertices = np.asarray(marked_vertices, dtype=float)
+        if marked_vertices.ndim != 2 or marked_vertices.shape[1] != 3 or len(marked_vertices) == 0 or not np.isfinite(marked_vertices).all():
+            raise ValueError("marked_vertices must contain finite 3D points")
+    else:
+        raise ValueError('extraction_mode must be "mesh" or "point_cloud"')
     carrier_clusters = _saved_carrier_clusters(key_info)
     if len(original_vertices) != key_info.original_vertex_count:
         raise ValueError(
@@ -417,6 +449,7 @@ def extract_watermark_elzein_mesh(
 __all__ = [
     "ElZeinWatermarkKey",
     "local_feature_clustering",
+    "reconstruct_elzein_point_mesh",
     "spatially_cluster_carriers",
     "embed_watermark_elzein_mesh",
     "extract_watermark_elzein_mesh",

@@ -823,6 +823,32 @@ def evaluate_point_ssim(pcd_before, pcd_after, attribute='geometry', dispersion=
 #  攻撃関数群
 # =========================================================
 
+def apply_point_cloud_attack(
+    vertices, attack_type, parameter, seed=None, *, noise_mode="gaussian",
+    smoothing_lambda=0.3, cropping_mode="axis", cropping_axis=0,
+    downsampling_mode="voxel",
+):
+    """Apply the shared attacks to XYZ only, without using triangle connectivity."""
+    vertices = np.asarray(vertices, dtype=np.float64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not len(vertices) or not np.isfinite(vertices).all():
+        raise ValueError("vertices must be a non-empty finite (N, 3) array")
+    if attack_type in ("none", "visual_quality"):
+        return vertices.copy()
+    if attack_type == "noise":
+        return noise_addition_attack(vertices, noise_percent=parameter, mode=noise_mode, seed=seed)
+    if attack_type == "smoothing":
+        return smoothing_attack(vertices, lambda_val=smoothing_lambda, iterations=int(parameter))
+    if attack_type == "cropping":
+        return cropping_attack(vertices, keep_ratio=parameter, mode=cropping_mode, axis=cropping_axis)
+    if attack_type == "downsampling":
+        if downsampling_mode == "voxel":
+            return downsampling_attack(vertices, mode="voxel", voxel_size_percent=parameter, seed=seed)
+        return downsampling_attack(vertices, mode=downsampling_mode, keep_ratio=parameter, seed=seed)
+    if attack_type == "reordering":
+        return vertex_reordering_attack(vertices, reorder_ratio=parameter, seed=seed)
+    raise ValueError(f"Unknown point cloud attack type: {attack_type}")
+
+
 def apply_mesh_attack(
     vertices,
     triangles,

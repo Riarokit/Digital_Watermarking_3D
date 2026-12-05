@@ -37,24 +37,25 @@ VERBOSE_TRIAL_LOGS = False
 # 例: COMPARED_METHODS = ["ElZein", "Proposed"]
 COMPARED_METHODS = [
     "ElZein",
-    "Hu",
+    # "Hu",
     "Liu",
     # "Verma",
     "Proposed",
 ]
 
 EXPERIMENTS = [
-    ("noise", [0.8]),
-    ("smoothing", [50]),
-    ("cropping", [0.3]),
+    # ("noise", [1.0]),
+    ("smoothing", [10, 30, 50]),
+    # ("cropping", [0.3]),
     # ("reordering", [0.1, 0.5, 1.0]),
-    ("downsampling", [1.2]),
+    ("downsampling", [0.8]),
     # ("visual_quality", [None]),
 ]
 
 # 攻撃パラメータ
 NOISE_MODE = "gaussian"
-SMOOTHING_LAMBDA = 0.1
+SMOOTHING_MODE = "mesh"
+SMOOTHING_LAMBDA = 0.5
 CROPPING_MODE = "axis"
 CROPPING_AXIS = 2
 DOWNSAMPLING_MODE = "voxel"
@@ -91,6 +92,7 @@ HU_CORRESPONDENCE_MODE = "coordinate"  # auto, index, or coordinate
 HU_COORDINATE_DISTANCE_FACTOR = 8.0
 
 # El Zein手法
+ELZEIN_EXTRACTION_MODE = "point_cloud"  # point_cloud / mesh
 ELZEIN_CORRESPONDENCE_MODE = "bidir"  # auto / index / coordinate / hk / auction / bidir
 ELZEIN_INDEX_DISTANCE_FACTOR = 8.0
 ELZEIN_COORDINATE_DISTANCE_FACTOR = 8.0
@@ -99,7 +101,7 @@ ELZEIN_ONE_TO_ONE_CANDIDATES = DW1X1.ONE_TO_ONE_CANDIDATES
 ELZEIN_ONE_TO_ONE_WORKERS = 0
 ELZEIN_CLUSTER_POINTS = 100
 
-# Liu手法（DW1_LIU_main.py と同じ抽出・対応付け設定）
+# Liu手法
 LIU_CURVATURE_NEIGHBORS = 24
 LIU_EXTRACTION_MODE = "correspondence_delta"  # saved / correspondence_center / correspondence_delta
 LIU_CORRESPONDENCE_MODE = "bidir"  # auto / index / coordinate / hk / auction / bidir
@@ -125,7 +127,28 @@ def embedding_quality(vertices, marked_vertices):
     return metrics["mse"], metrics["psnr"]
 
 
-def apply_attack(vertices, triangles, attack_type, parameter, seed):
+def apply_attack(vertices, triangles, attack_type, parameter, seed, geometry_mode="mesh"):
+    if attack_type == "smoothing":
+        if SMOOTHING_MODE not in ("mesh", "point_cloud"):
+            raise ValueError('SMOOTHING_MODE must be "mesh" or "point_cloud"')
+        if SMOOTHING_MODE == "mesh":
+            smoothed = DW2F.mesh_laplacian_smoothing_attack(
+                vertices, triangles, lambda_val=SMOOTHING_LAMBDA,
+                iterations=int(parameter),
+            )
+        else:
+            smoothed = DW2F.smoothing_attack(
+                vertices, lambda_val=SMOOTHING_LAMBDA, iterations=int(parameter)
+            )
+        # メッシュを要求する旧抽出方式には接続を保持する。
+        return smoothed, None if geometry_mode == "point_cloud" else np.asarray(triangles).copy()
+    if geometry_mode == "point_cloud":
+        attacked = DW2F.apply_point_cloud_attack(
+            vertices, attack_type, parameter, seed, noise_mode=NOISE_MODE,
+            smoothing_lambda=SMOOTHING_LAMBDA, cropping_mode=CROPPING_MODE,
+            cropping_axis=CROPPING_AXIS, downsampling_mode=DOWNSAMPLING_MODE,
+        )
+        return attacked, None
     if attack_type == "visual_quality":
         return np.asarray(vertices).copy(), np.asarray(triangles).copy()
     return DW2F.apply_mesh_attack(
@@ -293,9 +316,20 @@ def bit_error_rate(reference_bits, extracted_bits):
 def load_mesh():
     if not os.path.isfile(INPUT_FILE):
         raise FileNotFoundError(f"Input mesh not found: {INPUT_FILE}")
+    mesh_smoothing = (SMOOTHING_MODE == "mesh"
+                      and any(kind == "smoothing" for kind, _ in EXPERIMENTS))
+    point_only = (ELZEIN_EXTRACTION_MODE == "point_cloud"
+                  and not mesh_smoothing
+                  and not (set(COMPARED_METHODS) & {"Hu", "Verma"}))
+    if point_only:
+        cloud = o3d.io.read_point_cloud(INPUT_FILE)
+        if len(cloud.points) == 0:
+            raise ValueError("The input point cloud is empty.")
+        pcd = DW2F.normalize_point_cloud(cloud)
+        return np.asarray(pcd.points).copy(), np.empty((0, 3), dtype=np.int64)
     mesh = o3d.io.read_triangle_mesh(INPUT_FILE)
     if len(mesh.vertices) == 0 or len(mesh.triangles) == 0:
-        raise ValueError("The comparison requires a triangle mesh (PLY/OFF/OBJ).")
+        raise ValueError("この設定には三角形面を含む入力メッシュが必要です。SMOOTHING_MODE='mesh' は元メッシュの辺を使います。")
 
     vertices = np.asarray(mesh.vertices).copy()
     triangles = np.asarray(mesh.triangles).copy()
@@ -329,8 +363,19 @@ def prepare_methods(
 
     if "ElZein" in selected_methods:
         print("\n[ElZein] redundant Portion 2 embedding...")
+        if ELZEIN_EXTRACTION_MODE not in ("mesh", "point_cloud"):
+            raise ValueError('ELZEIN_EXTRACTION_MODE must be "mesh" or "point_cloud"')
+        if ELZEIN_EXTRACTION_MODE == "point_cloud":
+            if "ElZein_reconstructed_triangles" not in deterministic_cache:
+                print("[ElZein] reconstructing embedding mesh from point cloud...")
+                deterministic_cache["ElZein_reconstructed_triangles"] = (
+                    DW1ELZ.reconstruct_elzein_point_mesh(vertices)
+                )
+            elzein_triangles = deterministic_cache["ElZein_reconstructed_triangles"]
+        else:
+            elzein_triangles = triangles
         elzein_selected = DW1ELZ.local_feature_clustering(
-            vertices, triangles, seed=embedding_seed, verbose=False
+            vertices, elzein_triangles, seed=embedding_seed, verbose=False
         )
         elzein_clusters = DW1ELZ.spatially_cluster_carriers(
             vertices,
@@ -343,7 +388,7 @@ def prepare_methods(
             vertices,
             lambda a: DW1ELZ.embed_watermark_elzein_mesh(
                 vertices,
-                triangles,
+                elzein_triangles,
                 bits,
                 a=a,
                 verbose=False,
@@ -357,7 +402,7 @@ def prepare_methods(
         )
         marked, elzein_key = DW1ELZ.embed_watermark_elzein_mesh(
             vertices,
-            triangles,
+            elzein_triangles,
             bits,
             a=elzein_strength,
             verbose=False,
@@ -367,6 +412,7 @@ def prepare_methods(
         methods["ElZein"] = {
             "vertices": marked,
             "triangles": triangles,
+            "geometry_mode": ELZEIN_EXTRACTION_MODE,
             "extract": lambda attacked, attacked_triangles: (
                 DW1ELZ.extract_watermark_elzein_mesh(
                     attacked,
@@ -384,6 +430,7 @@ def prepare_methods(
                     correspondence_mode=ELZEIN_CORRESPONDENCE_MODE,
                     one_to_one_candidates=ELZEIN_ONE_TO_ONE_CANDIDATES,
                     one_to_one_workers=ELZEIN_ONE_TO_ONE_WORKERS,
+                    extraction_mode=ELZEIN_EXTRACTION_MODE,
                 )
             ),
         }
@@ -670,6 +717,9 @@ def prepare_methods(
                 newly_prepared.append(name)
 
     print(f"\nEmbedding quality (seed={embedding_seed}, before attacks):")
+    for name, method in methods.items():
+        if name == "Liu" or name.startswith("P-"):
+            method["geometry_mode"] = "point_cloud"
     for name in newly_prepared:
         method = methods[name]
         _, psnr = embedding_quality(vertices, method["vertices"])
@@ -714,6 +764,7 @@ def run_robustness_experiment(method_variants, bits, attack_type, parameters):
                             attack_type,
                             parameter,
                             seed,
+                            method.get("geometry_mode", "mesh"),
                         )
                         extracted = run_trial_call(
                             method["extract"], attacked, attacked_triangles
@@ -774,7 +825,7 @@ def print_robustness_table(
     value_width = max(12, *(len(label) for label in parameter_labels))
     attack_details = f"attack trials={attack_trial_count(attack_type)}"
     if attack_type == "smoothing":
-        attack_details += f", lambda={SMOOTHING_LAMBDA}"
+        attack_details += f", mode={SMOOTHING_MODE}, lambda={SMOOTHING_LAMBDA}"
     print(f"\nRobustness: {attack_type}, BER, {attack_details}")
     print(
         "Embedding variants: "
@@ -852,10 +903,11 @@ def main():
     bits = DW2F.image_to_bitarray(IMAGE_PATH, n=WATERMARK_SIZE)
 
     target_mse = calculate_target_mse(vertices, TARGET_PSNR)
-    print(
-        f"Mesh: {len(vertices)} vertices, {len(triangles)} faces; "
-        f"watermark={len(bits)} bits; target PSNR={TARGET_PSNR} dB"
-    )
+    geometry = (f"Mesh: {len(vertices)} vertices, {len(triangles)} faces"
+                if len(triangles) else f"Point cloud: {len(vertices)} points")
+    print(f"{geometry}; watermark={len(bits)} bits; target PSNR={TARGET_PSNR} dB")
+    print(f"[ElZein] extraction_mode={ELZEIN_EXTRACTION_MODE}; "
+          f"smoothing_mode={SMOOTHING_MODE}; other attacks depend on method geometry")
     if NUM_EMBEDDING_TRIALS < 1:
         raise ValueError("NUM_EMBEDDING_TRIALS must be at least 1.")
 

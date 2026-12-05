@@ -36,18 +36,19 @@ if __name__ == '__main__':
     show = False
     QUALITATIVE_VIEW_AZIMUTH = 0
     # === 攻撃設定 ===
-    attack_type = 'none'
-    attack_parameter = 0.8
+    attack_type = 'cropping'
+    attack_parameter = 0.3
     attack_seed = 42
     noise_mode = 'gaussian'
+    smoothing_mode = 'mesh'
     smoothing_lambda = 0.1
     cropping_mode = 'axis'
     cropping_axis = 2
     downsampling_mode = 'voxel'
 
     # 1. データ取得
-    input_file = 'C:/bun_zipper.ply'
-    # input_file = 'C:/dragon.ply'
+    # input_file = 'C:/bun_zipper.ply'
+    input_file = 'C:/dragon.ply'
     # input_file = 'C:/Armadillo.ply'
     mesh_before = o3d.io.read_triangle_mesh(input_file)
     if len(mesh_before.vertices) == 0 or len(mesh_before.triangles) == 0:
@@ -80,12 +81,19 @@ if __name__ == '__main__':
     embed_time = time.time() - start_embed
     xyz_embedded = xyz_after.copy()
     triangles_after = triangles.copy()
-    xyz_after, triangles_after = DW2F.apply_mesh_attack(
-        xyz_after, triangles_after, attack_type, attack_parameter, attack_seed,
-        noise_mode=noise_mode, smoothing_lambda=smoothing_lambda,
-        cropping_mode=cropping_mode, cropping_axis=cropping_axis,
-        downsampling_mode=downsampling_mode,
-    )
+    if attack_type == 'smoothing' and smoothing_mode == 'point_cloud':
+        xyz_after = DW2F.smoothing_attack(
+            xyz_after, lambda_val=smoothing_lambda, iterations=int(attack_parameter)
+        )
+    elif attack_type == 'smoothing' and smoothing_mode != 'mesh':
+        raise ValueError('smoothing_mode must be "mesh" or "point_cloud"')
+    else:
+        xyz_after, triangles_after = DW2F.apply_mesh_attack(
+            xyz_after, triangles_after, attack_type, attack_parameter, attack_seed,
+            noise_mode=noise_mode, smoothing_lambda=smoothing_lambda,
+            cropping_mode=cropping_mode, cropping_axis=cropping_axis,
+            downsampling_mode=downsampling_mode,
+        )
 
     # 5. 抽出処理
     start_extract = time.time()
